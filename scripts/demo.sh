@@ -42,7 +42,7 @@ cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; fo
 trap cleanup EXIT INT TERM
 "$DSH_DEMO_DIR/coordinator" --listen 127.0.0.1:8740 --db "$DSH_DEMO_DIR/coordinator.db" --tls-cert "$DSH_DEMO_DIR/cert.pem" --tls-key "$DSH_DEMO_DIR/key.pem" >"$DSH_DEMO_DIR/coordinator.log" 2>&1 &
 pids+=("$!")
-for attempt in {1..100}; do
+for _ in {1..100}; do
   if curl -fsS --cacert "$DSH_DEMO_DIR/cert.pem" https://localhost:8740/healthz >/dev/null 2>&1; then break; fi
   sleep 0.1
 done

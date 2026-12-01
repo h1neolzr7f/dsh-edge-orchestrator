@@ -30,6 +30,20 @@ DSH Edge Orchestrator 是围绕 DSH Go 建设的跨设备 Agent 编排系统。�
 bash scripts/demo-v1-full.sh
 ```
 
+### 一键容器编排与可复现验证
+
+```bash
+# 启动 TLS Coordinator + 双 Worker 编排集群
+make docker-up
+
+# 离线运行 Cordis 插件单测、协议 Schema 契约校验与性能基准（无需 Go 环境）
+make test-plugin-unit
+make validate-protocol
+make bench
+```
+
+实测基准见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)，安全边界与披露流程见 [SECURITY.md](SECURITY.md)。
+
 一个 HTTPS Coordinator、两台动态配对 Worker，执行带真实补丁的并行单元测试与 Git diff，将 JUnit 产物挂载给下游任务汇总。演示同时验证审批、产物完整性和实际执行时间重叠。旧 Phase2 指南和脚本保留用于基础回归。
 
 ## V1 要交付什么

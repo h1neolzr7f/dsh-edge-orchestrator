@@ -1,0 +1,93 @@
+services:
+  tls-init:
+    image: alpine:3.20
+    command:
+      - sh
+      - -ec
+      - |
+        apk add --no-cache openssl >/dev/null
+        if [ ! -f /certs/cert.pem ] || [ ! -f /certs/key.pem ]; then
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+            -nodes -keyout /certs/key.pem -out /certs/cert.pem -days 7 \
+            -subj "/CN=coordinator" \
+            -addext "subjectAltName=DNS:coordinator,DNS:localhost,IP:127.0.0.1"
+          chmod 644 /certs/cert.pem /certs/key.pem
+        fi
+    volumes:
+      - fleet-certs:/certs
+
+  coordinator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    environment:
+      DSH_CONTROLLER_TOKEN: ${DSH_CONTROLLER_TOKEN:-dev-controller-token-change-me}
+      DSH_WORKER_TOKENS: ${DSH_WORKER_TOKENS:-{"worker-a":"dev-worker-a-token","worker-b":"dev-worker-b-token"}}
+    command:
+      - --listen=0.0.0.0:8740
+      - --db=/var/lib/dsh/coordinator.db
+      - --tls-cert=/etc/dsh/certs/cert.pem
+      - --tls-key=/etc/dsh/certs/key.pem
+    ports:
+      - "8740:8740"
+    volumes:
+      - fleet-certs:/etc/dsh/certs:ro
+      - coordinator-data:/var/lib/dsh
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/etc/dsh/certs/cert.pem", "https://localhost:8740/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-a:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["/usr/local/bin/edge-agent"]
+    depends_on:
+      coordinator:
+        condition: service_healthy
+    environment:
+      DSH_WORKER_TOKEN: ${DSH_WORKER_A_TOKEN:-dev-worker-a-token}
+    command:
+      - --id=worker-a
+      - --coordinator=https://coordinator:8740
+      - --ca=/etc/dsh/certs/cert.pem
+      - --db=/var/lib/dsh/worker-a.db
+      - --workspace=project=/workspace
+    volumes:
+      - fleet-certs:/etc/dsh/certs:ro
+      - worker-a-data:/var/lib/dsh
+      - worker-a-workspace:/workspace
+
+  worker-b:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["/usr/local/bin/edge-agent"]
+    depends_on:
+      coordinator:
+        condition: service_healthy
+    environment:
+      DSH_WORKER_TOKEN: ${DSH_WORKER_B_TOKEN:-dev-worker-b-token}
+    command:
+      - --id=worker-b
+      - --coordinator=https://coordinator:8740
+      - --ca=/etc/dsh/certs/cert.pem
+      - --db=/var/lib/dsh/worker-b.db
+      - --workspace=project=/workspace
+    volumes:
+      - fleet-certs:/etc/dsh/certs:ro
+      - worker-b-data:/var/lib/dsh
+      - worker-b-workspace:/workspace
+
+volumes:
+  fleet-certs:
+  coordinator-data:
+  worker-a-data:
+  worker-a-workspace:
+  worker-b-data:
+  worker-b-workspace:
